@@ -8,6 +8,8 @@ final class Snow {
     static final class Cap {
         final float left, top, step, limit;
         final float[] h = new float[N];
+        final float[] spill = new float[2];
+        final float[] slide = new float[2];
         final float[] surface = new float[N];
         Cap(float x, float y, float size) {
             left = x - size * .47f;
@@ -29,8 +31,7 @@ final class Snow {
         }
     }
     static final class Flake {
-        float x, y, r, speed, phase, vx, vy, life;
-        boolean loose;
+        float x, y, r, speed, phase, vx, vy;
     }
 
     final ArrayList<Cap> caps = new ArrayList<>();
@@ -38,12 +39,21 @@ final class Snow {
     final float width, height;
     private final Random random;
     private float time, tilt, cooldown;
-    private int cursor;
+    final Flake[] debris = new Flake[1600];
+    int count;
+    final float[] ground;
+    final float spacing, ceiling;
+    private final Random scatter;
 
     Snow(float w, float h, long seed) {
         width = w;
         height = h;
         random = new Random(seed);
+        scatter = new Random(~seed);
+        ground = new float[Math.max(3,Math.round(w/4)+1)];
+        spacing = w/(ground.length-1);
+        ceiling = h*.10f;
+        for (int i=0;i<debris.length;i++) debris[i]=new Flake();
         flakes = new Flake[Math.min(650, (int)(w*h/1050)+65)];
         for (int i=0; i<flakes.length; i++) {
             spawn(flakes[i] = new Flake());
@@ -56,7 +66,6 @@ final class Snow {
         f.r = .55f + 1.85f*random.nextFloat();
         f.speed = 25 + 34*f.r + 24*random.nextFloat();
         f.phase = random.nextFloat()*6.28f;
-        f.loose = false;
     }
 
     static float slope(float tilt, float w, float h) {
@@ -73,15 +82,6 @@ final class Snow {
         float drift = slope(tilt,width,height);
         for (Flake f : flakes) {
             float old = f.y;
-            if (f.loose) {
-                f.vy += 490*dt;
-                f.vx += 180*tilt*dt;
-                f.x += dt*f.vx;
-                f.y += dt*f.vy;
-                f.life -= dt;
-                if (f.life <= 0 || f.y > height+5) spawn(f);
-                continue;
-            }
             float breeze = .085f*(float)Math.sin(time*.87f)
                     + .13f*(float)Math.sin(f.phase+time*1.8f);
             float dx = drift + breeze*(1-Math.abs(tilt));
@@ -89,7 +89,7 @@ final class Snow {
             f.y += dt*f.speed;
             if (f.x<0) f.x += width;
             if (f.x>=width) f.x -= width;
-            if (f.y>height+3) { spawn(f); continue; }
+            if (land(f)) { spawn(f); continue; }
             for (int k=0; k<caps.size(); k++) {
                 Cap c = caps.get(k);
                 if (f.y<c.top-c.limit-6 || old>c.top+7*c.step) continue;
@@ -107,35 +107,104 @@ final class Snow {
         }
         for (int k=0; k<caps.size(); k++) {
             Cap c = caps.get(k);
-            // Transfer excess across neighbouring columns until the slope is stable.
-            for (int j=1; j<N; j++) {
-                int i = tilt>=0 ? j : N-j;
-                float diff = c.h[i-1]-c.h[i]+.25f*(c.base(i)-c.base(i-1))+tilt*c.step*.8f;
-                float amount = Math.max(0,Math.abs(diff)-c.step*.6f)*Math.min(.45f,dt*9);
-                int src = diff>0 ? i-1 : i;
-                amount = Math.min(amount,c.h[src]);
-                c.h[src] -= amount;
-                c.h[src==i ? i-1 : i] += amount;
-            }
-            float peak = c.peak();
-            if (shaken && peak>.5f) shed(c, Math.min(1,shake*1.6f),true);
-            else if (peak>c.limit*(1-.61f*Math.abs(tilt))) shed(c,.68f,false);
+            if (shaken) dislodge(c,Math.min(1,shake*1.6f));
+            flow(c,dt);
+        }
+        advanceDebris(dt);
+        for (int i=1;i<ground.length;i++) {
+            float diff=ground[i-1]-ground[i];
+            float move=Math.copySign(Math.max(0,Math.abs(diff)-.11f*spacing),diff)
+                    *Math.min(.45f,dt*23);
+            ground[i-1]-=move;
+            ground[i]+=move;
         }
     }
-    private void shed(Cap c, float fraction, boolean shake) {
-        int dir = Math.abs(tilt)>.12f ? (tilt>0 ? 1 : -1) : (random.nextBoolean()?1:-1);
-        for (int i=0; i<N; i++) {
-            float depth = c.h[i]*fraction;
-            c.h[i] -= depth;
-            if (depth<.35f) continue;
-            Flake f = flakes[cursor++ % flakes.length];
-            f.loose = true;
-            f.x = c.left+i*c.step;
-            f.y = c.base(i)-c.h[i]-depth*.5f;
-            f.r = Math.min(4, .8f+depth*.28f);
-            f.vx = dir*(40+random.nextFloat()*65)+(shake ? random.nextFloat()*240-120 : 0);
-            f.vy = shake ? -random.nextFloat()*130 : random.nextFloat()*28;
-            f.life = .48f+random.nextFloat()*.65f;
+
+    // Only snow that flows past a lip breaks free under gravity.
+    private void flow(Cap c,float dt) {
+        float limit=c.limit*(1-.58f*Math.abs(tilt));
+        for (int j=1;j<N;j++) {
+            int i=tilt>=0 ? N-j : j;
+            float slope=c.h[i-1]-c.h[i]+.35f*(c.base(i)-c.base(i-1))+tilt*c.step;
+            float flux=Math.copySign(Math.max(0,Math.abs(slope)-.52f*c.step),slope);
+            int direction=Math.abs(tilt)>.28f ? (tilt>0?1:-1) : (i<=N/2?-1:1);
+            float load=c.h[direction>0?i-1:i];
+            flux+=direction*Math.max(0,load-limit)*.8f;
+            // Loss of support spreads inward from the failing edge over time.
+            int side=i<=N/2?0:1;
+            int distance=Math.min(i,N-i);
+            if (c.slide[side]>0 && c.slide[side]<.72f-distance*.07f) {
+                int uphill=side==0?i:i-1;
+                float mobile=Math.max(0,c.h[uphill]-limit*.34f);
+                flux+=(side==0?-1:1)*Math.min(4,mobile)*(1-distance*.115f);
+            }
+            int src=flux>0?i-1:i;
+            float move=Math.min(c.h[src],Math.min(38*dt,Math.abs(flux)*Math.min(.4f,dt*8)));
+            c.h[src]-=move;
+            c.h[src==i?i-1:i]+=move;
         }
+        for (int side=0;side<2;side++) {
+            int dir=side*2-1, edge=side*(N-1);
+            c.slide[side]=Math.max(0,c.slide[side]-dt);
+            float support=c.limit*(.70f-.46f*dir*tilt);
+            if (c.h[edge]>support && c.slide[side]==0) c.slide[side]=.72f;
+            if (c.slide[side]>0) support*=.32f;
+            float excess=c.h[edge]-support;
+            if (excess<=0) continue;
+            float drop=Math.min(42*dt,excess*Math.min(1,dt*12));
+            c.h[edge]-=drop;
+            c.spill[side]+=drop;
+            while (c.spill[side]>=1.35f) {
+                c.spill[side]-=1.35f;
+                emit(c.left+edge*c.step,c.base(edge)-c.h[edge],
+                     dir*(7+scatter.nextFloat()*18),scatter.nextFloat()*14,
+                     1.2f+scatter.nextFloat()*1.5f);
+            }
+        }
+    }
+
+    private void dislodge(Cap c,float fraction) {
+        c.slide[0]=c.slide[1]=0;
+        for (int i=0;i<N;i++) {
+            float depth=c.h[i]*fraction;
+            c.h[i]-=depth;
+            for (float z=.25f;z<depth;z+=2.5f) {
+                emit(c.left+i*c.step,c.base(i)-c.h[i]-z,
+                        tilt*70+scatter.nextFloat()*200-100,-scatter.nextFloat()*125,
+                        .8f+scatter.nextFloat()*1.7f);
+            }
+        }
+    }
+
+    private void emit(float x,float y,float vx,float vy,float r) {
+        if (count==debris.length) return;
+        Flake f=debris[count++];
+        f.x=x; f.y=y; f.vx=vx; f.vy=vy; f.r=r;
+    }
+
+    private void advanceDebris(float dt) {
+        for (int i=count-1;i>=0;i--) {
+            Flake f=debris[i];
+            f.vy+=(490-f.vy*.95f)*dt;
+            f.vx+=(180*tilt-f.vx*.75f)*dt;
+            f.x+=dt*f.vx;
+            f.y+=dt*f.vy;
+            if (f.x<0 || f.x>width || land(f)) {
+                debris[i]=debris[--count];
+                debris[count]=f;
+            }
+        }
+    }
+
+    private boolean land(Flake f) {
+        if (f.y+f.r<height-ceiling) return false;
+        int i=Math.max(0,Math.min(ground.length-1,Math.round(f.x/spacing)));
+        if (f.y+f.r<height-ground[i]) return false;
+        for (int j=Math.max(0,i-2);j<=Math.min(i+2,ground.length-1);j++) {
+            float depth=f.r*(3-Math.abs(i-j))*.56f;
+            float cap=ceiling*(.91f+.055f*(float)Math.sin(j*.21f)+.035f*(float)Math.cos(j*.49f));
+            ground[j]+=Math.min(Math.max(0,cap-ground[j]),depth);
+        }
+        return true;
     }
 }

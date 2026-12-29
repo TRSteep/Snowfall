@@ -129,7 +129,9 @@ public class MainActivity extends Activity implements SensorEventListener {
             background=Landscape.draw(x,y,d);
             layoutScene();
         }
+        Shader bank;
         void layoutScene() {
+            bank=new LinearGradient(0,h*.92f,0,h,0xffeff8ff,0xff94b8df,Shader.TileMode.CLAMP);
             snow=new Snow(w,h,System.nanoTime());
             size=Math.min(56,Math.min(w*.146f,h*.081f));
             for (int i=0;i<slots.size();i++) {
@@ -264,15 +266,39 @@ public class MainActivity extends Activity implements SensorEventListener {
                 p.setColor(0xfff5fbff);
                 canvas.drawPath(path,p);
             }
+            for (int i=0;i<snow.count;i++) {
+                Snow.Flake f=snow.debris[i];
+                p.setColor(0xeff5fbff);
+                canvas.drawCircle(f.x,f.y,f.r,p);
+            }
             for (Snow.Flake f:snow.flakes) {
                 p.setColor(Color.WHITE);
-                p.setAlpha(f.loose?(int)(245*Math.min(1,f.life*4)):(int)(50+80*f.r));
+                p.setAlpha((int)(50+80*f.r));
                 canvas.drawCircle(f.x,f.y,f.r,p);
                 if (f.r>1.85f) {
                     p.setAlpha(p.getAlpha()/6);
                     canvas.drawCircle(f.x,f.y,f.r*1.6f,p);
                 }
             }
+            path.rewind();
+            path.moveTo(0,h);
+            path.lineTo(0,h-snow.ground[0]);
+            for (int i=0;i<snow.ground.length-1;i++) {
+                float y=h-snow.ground[i];
+                path.quadTo(i*snow.spacing,y,(i+.5f)*snow.spacing,
+                        (y+h-snow.ground[i+1])*.5f);
+            }
+            path.lineTo(w,h-snow.ground[snow.ground.length-1]);
+            path.lineTo(w,h);
+            path.close();
+            p.setColor(0xfffbfeff);
+            canvas.drawPath(path,p);
+            canvas.save();
+            canvas.translate(0,3);
+            p.setShader(bank);
+            canvas.drawPath(path,p);
+            p.setShader(null);
+            canvas.restore();
             if (active) postInvalidateOnAnimation();
         }
     }

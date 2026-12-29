@@ -12,22 +12,61 @@ public class SnowTest {
         Snow s=new Snow(390,840,1);
         Snow.Cap c=new Snow.Cap(180,450,54);
         s.caps.add(c);
-        boolean grew=false;
-        for(int i=0;i<3600;i++) {
+        java.util.Arrays.fill(c.h,19);
+        s.update(.016f,0,0);
+        assertTrue(c.h[0]<19 && c.h[0]>17);
+        assertTrue(c.h[7]>17);
+        for(int i=0;i<15;i++) s.update(.016f,0,0);
+        assertTrue(s.count>0 && c.peak()>12);
+        assertTrue(s.debris[0].vy>30);
+    }
+    @Test public void naturalSnowfallTriggersRepeatedSlides() {
+        Snow s=new Snow(390,840,11);
+        Snow.Cap c=new Snow.Cap(190,320,54);
+        s.caps.add(c);
+        int slides=0;
+        for(int i=0;i<5400;i++) {
+            boolean resting=c.slide[0]==0;
             s.update(1/60f,0,0);
-            if(c.peak()>10) grew=true;
-            if(grew && c.peak()<8) return;
+            if(resting && c.slide[0]>0) slides++;
+            for(float depth:c.h) assertTrue(depth>=0 && depth<2*c.limit);
         }
-        fail("No avalanche");
+        assertTrue(slides>=2);
     }
     @Test public void shakeClearsCap() {
         Snow s=new Snow(390,840,2);
         Snow.Cap c=new Snow.Cap(180,450,54);
         s.caps.add(c);
         java.util.Arrays.fill(c.h,5f);
+        Snow control=new Snow(390,840,2);
+        control.caps.add(new Snow.Cap(180,450,54));
+        java.util.Arrays.fill(control.caps.get(0).h,5f);
+        control.update(.016f,0,0);
         s.update(.016f,0,1);
+        for(int i=0;i<s.flakes.length;i++) {
+            assertEquals(control.flakes[i].x,s.flakes[i].x,0);
+            assertEquals(control.flakes[i].y,s.flakes[i].y,0);
+        }
         assertEquals(0,c.peak(),.001);
-        assertTrue(s.flakes[0].loose);
+        assertTrue(s.count>=Snow.N);
+    }
+    @Test public void groundFillsAcrossWidth() {
+        Snow s=new Snow(390,840,1);
+        for(int i=0;i<1800;i++) s.update(1/60f,0,0);
+        for(float depth:s.ground) assertTrue(depth>0 && depth<=s.ceiling);
+    }
+    @Test public void shakenSnowLands() {
+        Snow s=new Snow(390,840,4);
+        Snow.Cap c=new Snow.Cap(180,700,54);
+        s.caps.add(c);
+        java.util.Arrays.fill(c.h,7);
+        for(Snow.Flake f:s.flakes) f.y=0;
+        s.update(.016f,0,1);
+        for(int i=0;i<100;i++) s.update(.016f,0,0);
+        assertEquals(0,s.count);
+        float total=0;
+        for(float depth:s.ground) total+=depth;
+        assertTrue(total>0);
     }
     @Test public void slideFollowsTilt() {
         for(int sign:new int[]{-1,1}) {
@@ -36,7 +75,7 @@ public class SnowTest {
             s.caps.add(c);
             java.util.Arrays.fill(c.h,11f);
             for(int i=0;i<30;i++) s.update(.016f,sign,0);
-            assertTrue(s.flakes[0].loose && s.flakes[0].vx*sign>0);
+            assertTrue(s.count>0 && s.debris[0].vx*sign>0);
         }
     }
 }
