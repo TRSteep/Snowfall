@@ -233,6 +233,12 @@ class SnowView extends View implements SensorEventListener {
             canvas.drawPath(path,p);
         }
         drawBank(canvas);
+        for (SnowBank.Powder fleck:snow.bank.powder) {
+            if (fleck.life<=0) continue;
+            p.setColor(0xfff5fbff);
+            p.setAlpha((int)(230*Math.min(1,fleck.life*10)));
+            canvas.drawCircle(fleck.x,h-fleck.y,fleck.r,p);
+        }
         for (int i=0;i<snow.count;i++) {
             Snow.Flake f=snow.debris[i];
             p.setColor(0xeff5fbff);

@@ -87,8 +87,7 @@ final class Snow {
     final Flake[] debris = new Flake[1600];
     int count;
     final float[] ground;
-    private final boolean[] slipping;
-    private boolean reverse;
+    final SnowBank bank;
     final float spacing, ceiling;
     private final Random scatter;
 
@@ -99,9 +98,10 @@ final class Snow {
         scatter = new Random(~seed);
         ground = new float[Math.max(3,Math.round(w/4)+1)];
         spacing = w/(ground.length-1);
-        slipping = new boolean[ground.length];
+
         // Leave the clock visible even after snow has covered the top icon row.
         ceiling = h*.72f;
+        bank = new SnowBank(ground,spacing,ceiling,seed);
         for (int i=0;i<debris.length;i++) debris[i]=new Flake();
         flakes = new Flake[Math.min(650, (int)(w*h/1050)+65)];
         for (int i=0; i<flakes.length; i++) {
@@ -167,43 +167,9 @@ final class Snow {
         settle(dt);
     }
 
-    // Snow breaks loose at a steeper angle than the one at which it comes to rest.
-    void settle(float dt) {
-        settle(dt,tilt);
-    }
+    void settle(float dt) { settle(dt,tilt); }
 
-    void settle(float dt,float inclination) {
-        // Resolve the effective slope along gravity. Multiple short transfers let
-        // a moving layer travel across the bank without teleporting to the edge.
-        float t=Math.max(-1,Math.min(1,inclination));
-        float bias=spacing*t*2.5f;
-        int passes=Math.max(1,(int)Math.ceil(dt*480*Math.abs(t)));
-        float rate=Math.min(.48f,dt*(7+240*Math.abs(t))/passes);
-        float maxMove=(48+2400*Math.abs(t))*dt/passes;
-        for (int pass=0;pass<passes;pass++) settlePass(bias,rate,maxMove);
-    }
-
-    private void settlePass(float bias,float rate,float maxMove) {
-        reverse=!reverse;
-        for (int n=1;n<ground.length;n++) {
-            int i=reverse ? ground.length-n : n;
-            float diff=ground[i-1]-ground[i]+bias;
-            float slope=Math.abs(diff)/spacing;
-            if (slope>.91f) slipping[i]=true;
-            if (!slipping[i]) continue;
-            if (slope<=.58f) {
-                slipping[i]=false;
-                continue;
-            }
-            float excess=Math.abs(diff)-.55f*spacing;
-            int from=diff>0?i-1:i;
-            int to=diff>0?i:i-1;
-            float move=Math.min(Math.min(maxMove,excess*rate),Math.min(ground[from],ceiling-ground[to]));
-            if (move<=0) continue;
-            ground[from]-=move;
-            ground[to]+=move;
-        }
-    }
+    void settle(float dt,float inclination) { bank.advance(dt,inclination); }
 
     // Only snow that flows past a lip breaks free under gravity.
     private void flow(Cap c,float dt) {

@@ -4,6 +4,33 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class SnowTest {
+    @Test public void bankHoldsBelowStaticFriction() {
+        Snow s=new Snow(400,840,4);
+        java.util.Arrays.fill(s.ground,80f);
+        float[] initial=s.ground.clone();
+        for(int i=0;i<600;i++) s.settle(1/60f,.5f);
+        assertArrayEquals(initial,s.ground,0);
+    }
+    @Test public void breakawayIsLocalAndComesToRestOnATilt() {
+        Snow s=new Snow(400,840,4);
+        java.util.Arrays.fill(s.ground,60f);
+        for(int i=0;i<6;i++) s.settle(1/60f,.65f);
+        int moved=0;
+        for(float h:s.ground) if(h!=60f) moved++;
+        assertTrue(moved>0 && moved<s.ground.length);
+        for(int i=0;i<1200;i++) s.settle(1/60f,.65f);
+        float[] resting=s.ground.clone();
+        for(int i=0;i<300;i++) s.settle(1/60f,.65f);
+        assertArrayEquals(resting,s.ground,0);
+    }
+    @Test public void bankTimeStepIsIndependentOfRefreshRate() {
+        Snow a=new Snow(400,840,8),b=new Snow(400,840,8);
+        java.util.Arrays.fill(a.ground,60f);
+        java.util.Arrays.fill(b.ground,60f);
+        for(int i=0;i<60;i++) a.settle(1/30f,.82f);
+        for(int i=0;i<240;i++) b.settle(1/120f,.82f);
+        assertArrayEquals(a.ground,b.ground,.001f);
+    }
     @Test public void bankMovesBothWaysWithoutLosingSnow() {
         Snow s=new Snow(400,840,4);
         java.util.Arrays.fill(s.ground,60f);
