@@ -3,7 +3,7 @@ package com.trsteep.snowfall;
 import java.util.ArrayList;
 import java.util.Comparator;
 
-// Score the contrast across a circular edge at several common launcher sizes.
+// Compare pixels on both sides of a circular or rounded-square launcher outline.
 final class IconFinder {
     static class Circle {
         final int x,y,r,score;
@@ -21,10 +21,15 @@ final class IconFinder {
         ArrayList<Circle> candidates=new ArrayList<>();
         int n=32;
         int[] inside=new int[n],outside=new int[n];
-        for (int r=19;r<=35;r+=2) {
+        for (int shape=0;shape<2;shape++) for (int r=17;r<=37;r+=2) {
             for (int k=0;k<n;k++) {
                 double angle=k*2*Math.PI/n;
                 double x=Math.cos(angle),y=Math.sin(angle);
+                if (shape==1) {
+                    double scale=Math.pow(x*x*x*x+y*y*y*y,-.25);
+                    x*=scale;
+                    y*=scale;
+                }
                 inside[k]=(int)Math.round(x*(r-3))+width*(int)Math.round(y*(r-3));
                 outside[k]=(int)Math.round(x*(r+3))+width*(int)Math.round(y*(r+3));
             }
@@ -41,7 +46,8 @@ final class IconFinder {
                 }
             }
         }
-        candidates.sort(Comparator.comparingInt((Circle c)->c.score).reversed());
+        // A logo inside an icon may have higher contrast than its outer rim.
+        candidates.sort(Comparator.comparingInt((Circle c)->c.score*c.r).reversed());
         ArrayList<Circle> found=new ArrayList<>();
         next: for (Circle c:candidates) {
             for (Circle prior:found) {

@@ -56,11 +56,7 @@ public class MainActivity extends Activity {
         }
         void detectIcons(Snow target,int width,int height) {
             new Thread(()->{
-                Bitmap small=Bitmap.createScaledBitmap(photo,width,height,true);
-                int[] pixels=new int[width*height];
-                small.getPixels(pixels,0,width,0,0,width,height);
-                if (small!=photo) small.recycle();
-                List<IconFinder.Circle> circles=IconFinder.find(pixels,width,height);
+                List<IconFinder.Circle> circles=Screenshot.detect(photo,width,height);
                 post(()->{
                     if (snow!=target) return;
                     for (IconFinder.Circle circle:circles)
@@ -72,7 +68,7 @@ public class MainActivity extends Activity {
         @Override void background(Canvas canvas) {
             rect.set(0,0,getWidth(),getHeight());
             canvas.drawBitmap(photo,null,rect,null);
-            // Leave the live status bar visible, without a stale capture timer underneath.
+            // Keep the live status bar readable over the screenshot.
             int y=Math.round(statusHeight*(float)photo.getHeight()/getHeight());
             if (y>0 && y<photo.getHeight()) {
                 statusStrip.set(0,y,photo.getWidth(),y+1);

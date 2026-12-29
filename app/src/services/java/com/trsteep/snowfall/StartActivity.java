@@ -9,6 +9,49 @@ import android.view.*;
 import android.widget.*;
 
 abstract class StartActivity extends Activity {
+    private static final int PICK=41;
+    private boolean loading;
+    abstract void selected(Bitmap photo);
+    void chooseScreenshot() {
+        if (loading) return;
+        Intent open=new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE).setType("image/*");
+        try { startActivityForResult(open,PICK); }
+        catch (ActivityNotFoundException e) { message("Не найдено приложение для выбора файла"); }
+    }
+    @Override protected void onActivityResult(int request,int result,Intent data) {
+        super.onActivityResult(request,result,data);
+        if (request!=PICK || result!=RESULT_OK || data==null || data.getData()==null) return;
+        loading=true;
+        new Thread(()->{
+            Bitmap image=null;
+            try {
+                BitmapFactory.Options options=new BitmapFactory.Options();
+                options.inJustDecodeBounds=true;
+                try (java.io.InputStream in=getContentResolver().openInputStream(data.getData())) {
+                    BitmapFactory.decodeStream(in,null,options);
+                }
+                int w=options.outWidth,h=options.outHeight;
+                if (w>0 && h>0 && w<=32768 && h<=32768) {
+                    options.inSampleSize=1;
+                    while (Math.max(w,h)/options.inSampleSize>4096 ||
+                            (long)w*h/options.inSampleSize/options.inSampleSize>8000000)
+                        options.inSampleSize*=2;
+                    options.inJustDecodeBounds=false;
+                    try (java.io.InputStream in=getContentResolver().openInputStream(data.getData())) {
+                        image=BitmapFactory.decodeStream(in,null,options);
+                    }
+                }
+            } catch (java.io.IOException | RuntimeException ignored) { }
+            Bitmap decoded=image;
+            runOnUiThread(()->{
+                loading=false;
+                if (isFinishing() || isDestroyed()) return;
+                if (decoded==null) message("Не удалось прочитать изображение. Выберите скриншот PNG или JPEG.");
+                else selected(decoded);
+            });
+        },"ReadScreenshot").start();
+    }
     LinearLayout panel;
     abstract void content();
     private int dp(int value) { return Math.round(value*getResources().getDisplayMetrics().density); }

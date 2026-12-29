@@ -26,14 +26,26 @@ public class OverlayService extends SnowService {
             stopSelf();
             return START_NOT_STICKY;
         }
-        if (running) return START_NOT_STICKY;
+        if (running) {
+            IconLayout.restore(scene);
+            if (scene.editing) toggle();
+            return START_NOT_STICKY;
+        }
         foreground(22,"Снег поверх окон");
         windows=getSystemService(WindowManager.class);
-        scene=new SnowView(this);
+        scene=new SnowView(this) {
+            @Override void layoutScene() {
+                super.layoutScene();
+                IconLayout.restore(this);
+            }
+        };
         params=new WindowManager.LayoutParams(MATCH_PARENT,MATCH_PARENT,TYPE_APPLICATION_OVERLAY,
                 FLAG_NOT_FOCUSABLE|FLAG_NOT_TOUCHABLE|FLAG_LAYOUT_IN_SCREEN,PixelFormat.TRANSLUCENT);
         params.alpha=.75f;
-        if (android.os.Build.VERSION.SDK_INT>=30) params.setFitInsetsTypes(0);
+        if (android.os.Build.VERSION.SDK_INT>=30) {
+            params.setFitInsetsTypes(0);
+            params.layoutInDisplayCutoutMode=LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+        }
         controls=new LinearLayout(this);
         edit=new Button(this);
         edit.setText("❄ Разметка");
@@ -58,7 +70,8 @@ public class OverlayService extends SnowService {
         registerReceiver(screen,f);
         running=true;
         scene.start();
-        Toast.makeText(this,"Для снега на значках нажмите «Разметка»",Toast.LENGTH_LONG).show();
+        if (IconLayout.read(this).equals("[]"))
+            Toast.makeText(this,"Выберите скриншот в Live для поиска значков",Toast.LENGTH_LONG).show();
         return START_NOT_STICKY;
     }
 
@@ -69,6 +82,7 @@ public class OverlayService extends SnowService {
             edit.setText("Готово");
             Toast.makeText(this,"Отметьте центры значков. Повторное касание снимает отметку.",Toast.LENGTH_LONG).show();
         } else {
+            IconLayout.saveEdits(scene);
             params.flags |= FLAG_NOT_TOUCHABLE;
             edit.setText("❄ Разметка");
         }
