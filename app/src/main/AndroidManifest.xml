@@ -1,28 +1,3 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION"/>
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
-    <queries>
-        <intent>
-            <action android:name="android.intent.action.MAIN"/>
-            <category android:name="android.intent.category.LAUNCHER"/>
-        </intent>
-    </queries>
-    <application android:label="Snowfall" android:icon="@drawable/ic_snow"
-        android:theme="@android:style/Theme.Material.NoActionBar" android:allowBackup="false">
-        <service android:name=".CaptureService" android:exported="false" android:foregroundServiceType="mediaProjection"/>
-        <service android:name=".OverlayService" android:exported="false" android:foregroundServiceType="specialUse">
-            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="User-started snow animation over the home screen until stopped"/>
-        </service>
-        <activity android:name=".MainActivity" android:exported="false" android:screenOrientation="portrait"/>
-        <activity android:name=".MenuActivity" android:exported="true" android:launchMode="singleTask"
-            android:screenOrientation="portrait">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN"/>
-                <category android:name="android.intent.category.LAUNCHER"/>
-            </intent-filter>
-        </activity>
-    </application>
+    <application android:icon="@drawable/ic_snow" android:theme="@android:style/Theme.Material.NoActionBar" android:allowBackup="false"/>
 </manifest>

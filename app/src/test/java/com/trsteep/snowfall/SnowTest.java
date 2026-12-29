@@ -4,6 +4,19 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class SnowTest {
+    @Test public void deeperSnowCompactsMore() {
+        float fresh=Snow.growth(1,0,100);
+        float mid=Snow.growth(1,50,100);
+        float deep=Snow.growth(1,100,100);
+        assertTrue(1>fresh && fresh>mid && mid>deep && deep>0);
+    }
+    @Test public void driftRisesPastTopIconRow() {
+        Snow s=new Snow(390,840,9);
+        for(int row=0;row<4;row++) for(int col=0;col<4;col++)
+            s.caps.add(new Snow.Cap(60+90*col,350+115*row,54));
+        for(int i=0;i<30*1200;i++) s.update(1/30f,0,0);
+        for(float depth:s.ground) assertTrue(depth>840-350 && depth<=s.ceiling);
+    }
     @Test public void diagonalLimit() {
         assertEquals(390f,Snow.slope(2,390,840)*840,.01);
         assertEquals(-390f,Snow.slope(-2,390,840)*840,.01);
@@ -25,7 +38,7 @@ public class SnowTest {
         Snow.Cap c=new Snow.Cap(190,320,54);
         s.caps.add(c);
         int slides=0;
-        for(int i=0;i<5400;i++) {
+        for(int i=0;i<14400;i++) {
             boolean resting=c.slide[0]==0;
             s.update(1/60f,0,0);
             if(resting && c.slide[0]>0) slides++;
@@ -73,7 +86,7 @@ public class SnowTest {
             Snow s=new Snow(390,840,3);
             Snow.Cap c=new Snow.Cap(180,450,54);
             s.caps.add(c);
-            java.util.Arrays.fill(c.h,11f);
+            java.util.Arrays.fill(c.h,15f);
             for(int i=0;i<30;i++) s.update(.016f,sign,0);
             assertTrue(s.count>0 && s.debris[0].vx*sign>0);
         }

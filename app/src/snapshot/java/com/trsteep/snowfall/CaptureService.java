@@ -51,7 +51,7 @@ public class CaptureService extends SnowService {
                     raw.copyPixelsFromBuffer(plane.getBuffer());
                     MainActivity.snapshot=Bitmap.createBitmap(raw,0,0,w,h);
                     if (raw!=MainActivity.snapshot) raw.recycle();
-                    Toast.makeText(this,"Снимок готов. Вернитесь в Snowfall",Toast.LENGTH_LONG).show();
+                    Toast.makeText(this,"Снимок готов. Вернитесь в Snowfall Copy",Toast.LENGTH_LONG).show();
                     stopSelf();
                 } catch (RuntimeException ex) { failure(); }
             },handler);

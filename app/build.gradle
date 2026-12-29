@@ -10,6 +10,16 @@ def buildNumber = Math.max(1, (revision ?: '0').toInteger())
 android {
     namespace 'com.trsteep.snowfall'
     compileSdk 36
+    flavorDimensions 'desktop'
+    productFlavors {
+        classic { dimension 'desktop'; applicationIdSuffix '.classic' }
+        snapshot { dimension 'desktop'; applicationIdSuffix '.copy' }
+        live { dimension 'desktop'; applicationIdSuffix '.live' }
+    }
+    sourceSets {
+        snapshot.java.srcDir 'src/services/java'
+        live.java.srcDir 'src/services/java'
+    }
     defaultConfig {
         applicationId 'com.trsteep.snowfall'
         minSdk 26

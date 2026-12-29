@@ -15,7 +15,7 @@ final class Snow {
             left = x - size * .47f;
             top = y;
             step = size * .94f / (N - 1);
-            limit = size * .31f;
+            limit = size * .44f;
             for (int i=0;i<N;i++) {
                 float t=(i-7)/7f;
                 surface[i]=step*1.55f*t*t*t*t;
@@ -52,7 +52,8 @@ final class Snow {
         scatter = new Random(~seed);
         ground = new float[Math.max(3,Math.round(w/4)+1)];
         spacing = w/(ground.length-1);
-        ceiling = h*.10f;
+        // Leave the clock visible even after snow has covered the top icon row.
+        ceiling = h*.72f;
         for (int i=0;i<debris.length;i++) debris[i]=new Flake();
         flakes = new Flake[Math.min(650, (int)(w*h/1050)+65)];
         for (int i=0; i<flakes.length; i++) {
@@ -64,8 +65,13 @@ final class Snow {
         f.x = random.nextFloat()*width;
         f.y = -3;
         f.r = .55f + 1.85f*random.nextFloat();
-        f.speed = 25 + 34*f.r + 24*random.nextFloat();
+        f.speed = .85f*(25 + 34*f.r + 24*random.nextFloat());
         f.phase = random.nextFloat()*6.28f;
+    }
+
+    // The same amount of fresh snow adds less height as the layer compacts.
+    static float growth(float fresh,float depth,float scale) {
+        return .72f*fresh/(1+2*depth/scale);
     }
 
     static float slope(float tilt, float w, float h) {
@@ -92,14 +98,13 @@ final class Snow {
             if (land(f)) { spawn(f); continue; }
             for (int k=0; k<caps.size(); k++) {
                 Cap c = caps.get(k);
-                if (f.y<c.top-c.limit-6 || old>c.top+7*c.step) continue;
+                if (f.y<c.top-2*c.limit || old>c.top+7*c.step) continue;
                 int i = Math.round((f.x-c.left)/c.step);
                 if (i<0 || i>=N) continue;
                 float y = c.base(i)-c.h[i];
                 if (old<=y && f.y>=y) {
-                    c.h[i] += .95f*f.r;
-                    if (i>0) c.h[i-1] += .42f*f.r;
-                    if (i<N-1) c.h[i+1] += .42f*f.r;
+                    for (int j=Math.max(0,i-1);j<=Math.min(N-1,i+1);j++)
+                        c.h[j]+=growth((i==j?.95f:.42f)*f.r,c.h[j],c.limit);
                     spawn(f);
                     break;
                 }
@@ -203,7 +208,7 @@ final class Snow {
         for (int j=Math.max(0,i-2);j<=Math.min(i+2,ground.length-1);j++) {
             float depth=f.r*(3-Math.abs(i-j))*.56f;
             float cap=ceiling*(.91f+.055f*(float)Math.sin(j*.21f)+.035f*(float)Math.cos(j*.49f));
-            ground[j]+=Math.min(Math.max(0,cap-ground[j]),depth);
+            ground[j]+=Math.min(Math.max(0,cap-ground[j]),growth(depth,ground[j],ceiling));
         }
         return true;
     }

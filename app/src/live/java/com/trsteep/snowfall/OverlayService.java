@@ -9,7 +9,7 @@ import static android.view.WindowManager.LayoutParams.*;
 
 public class OverlayService extends SnowService {
     static boolean running;
-    private MainActivity.Scene scene;
+    private SnowView scene;
     private WindowManager windows;
     private WindowManager.LayoutParams params;
     private LinearLayout controls;
@@ -29,7 +29,7 @@ public class OverlayService extends SnowService {
         if (running) return START_NOT_STICKY;
         foreground(22,"Снег поверх окон");
         windows=getSystemService(WindowManager.class);
-        scene=new MainActivity.Scene(this,null,true);
+        scene=new SnowView(this);
         params=new WindowManager.LayoutParams(MATCH_PARENT,MATCH_PARENT,TYPE_APPLICATION_OVERLAY,
                 FLAG_NOT_FOCUSABLE|FLAG_NOT_TOUCHABLE|FLAG_LAYOUT_IN_SCREEN,PixelFormat.TRANSLUCENT);
         params.alpha=.75f;
