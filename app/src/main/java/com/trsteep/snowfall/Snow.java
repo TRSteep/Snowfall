@@ -24,6 +24,9 @@ final class Snow {
         float base(int i) {
             return top + surface[i];
         }
+        float size() { return step*(N-1)/.94f; }
+        float centerX() { return left+step*(N-1)*.5f; }
+        float centerY() { return top+size()*.5f; }
         float peak() {
             float max = 0;
             for (float v : h) max = Math.max(max, v);
@@ -42,6 +45,8 @@ final class Snow {
     final Flake[] debris = new Flake[1600];
     int count;
     final float[] ground;
+    private final boolean[] slipping;
+    private boolean reverse;
     final float spacing, ceiling;
     private final Random scatter;
 
@@ -52,6 +57,7 @@ final class Snow {
         scatter = new Random(~seed);
         ground = new float[Math.max(3,Math.round(w/4)+1)];
         spacing = w/(ground.length-1);
+        slipping = new boolean[ground.length];
         // Leave the clock visible even after snow has covered the top icon row.
         ceiling = h*.72f;
         for (int i=0;i<debris.length;i++) debris[i]=new Flake();
@@ -116,10 +122,24 @@ final class Snow {
             flow(c,dt);
         }
         advanceDebris(dt);
-        for (int i=1;i<ground.length;i++) {
+        settle(dt);
+    }
+
+    // Snow breaks loose at a steeper angle than the one at which it comes to rest.
+    void settle(float dt) {
+        reverse=!reverse;
+        for (int n=1;n<ground.length;n++) {
+            int i=reverse ? ground.length-n : n;
             float diff=ground[i-1]-ground[i];
-            float move=Math.copySign(Math.max(0,Math.abs(diff)-.11f*spacing),diff)
-                    *Math.min(.45f,dt*23);
+            float slope=Math.abs(diff)/spacing;
+            if (slope>.91f) slipping[i]=true;
+            if (!slipping[i]) continue;
+            if (slope<=.58f) {
+                slipping[i]=false;
+                continue;
+            }
+            float excess=Math.abs(diff)-.55f*spacing;
+            float move=Math.copySign(Math.min(48*dt,excess*Math.min(.48f,dt*7)),diff);
             ground[i-1]-=move;
             ground[i]+=move;
         }

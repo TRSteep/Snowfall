@@ -4,6 +4,45 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class SnowTest {
+    @Test public void shallowDriftRemainsStill() {
+        Snow s=new Snow(400,840,4);
+        for(int i=0;i<s.ground.length;i++) s.ground[i]=30+Math.abs(i-50)*2;
+        float[] before=s.ground.clone();
+        for(int i=0;i<600;i++) s.settle(1/60f);
+        assertArrayEquals(before,s.ground,0f);
+    }
+    @Test public void steepBankSlumpsWithoutBecomingFlat() {
+        Snow s=new Snow(400,840,4);
+        s.ground[50]=60;
+        for(int i=0;i<300;i++) s.settle(1/60f);
+        float sum=0;
+        for(float v:s.ground) sum+=v;
+        assertEquals(60,sum,.001);
+        assertTrue(s.ground[49]>0 && s.ground[51]>0 && s.ground[50]>8);
+        float[] resting=s.ground.clone();
+        for(int i=0;i<300;i++) s.settle(1/60f);
+        assertArrayEquals(resting,s.ground,0f);
+    }
+    @Test public void greetingsFollowCompleteRowsFromBottom() {
+        Snow s=new Snow(400,840,4);
+        Greetings g=new Greetings();
+        s.caps.add(new Snow.Cap(60,530,52));
+        s.caps.add(new Snow.Cap(60,702,52));
+        s.caps.add(new Snow.Cap(230,700,52));
+        java.util.Arrays.fill(s.ground,155);
+        s.ground[58]=125;
+        g.update(s,1);
+        assertEquals(0,g.first.progress,0);
+        s.ground[58]=155;
+        g.update(s,2.5f);
+        assertEquals(.5f,g.first.progress,.001);
+        g.update(s,3);
+        assertEquals(0,g.second.progress,0);
+        java.util.Arrays.fill(s.ground,320);
+        g.update(s,1);
+        assertEquals(1,g.first.progress,0);
+        assertEquals(.2f,g.second.progress,.001);
+    }
     @Test public void deeperSnowCompactsMore() {
         float fresh=Snow.growth(1,0,100);
         float mid=Snow.growth(1,50,100);
