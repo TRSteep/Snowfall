@@ -96,12 +96,19 @@ class SnowView extends View implements SensorEventListener {
         else snow.caps.remove(cap);
     }
     void addMark(float x,float y,float size) {
+        addMark(x,y,size,false);
+    }
+    void addMark(float x,float y,float size,boolean square) {
         Snow.Cap cap=new Snow.Cap(x,y-size*.5f,size);
-        for (int j=0;j<Snow.N;j++) {
-            float t=(j-7)*.94f/7;
-            cap.surface[j]=size*.5f*(1-(float)Math.sqrt(1-t*t));
-        }
+        cap.outline(square);
         snow.caps.add(cap);
+    }
+
+    private void outline(Path target,Snow.Cap c,float fraction) {
+        float x=c.centerX(),y=c.centerY(),r=c.size()*fraction;
+        if (c.roundedSquare)
+            target.addRoundRect(x-r,y-r,x+r,y+r,r*.5f,r*.5f,Path.Direction.CW);
+        else target.addCircle(x,y,r,Path.Direction.CW);
     }
 
     @Override public boolean onTouchEvent(MotionEvent e) {
@@ -135,7 +142,7 @@ class SnowView extends View implements SensorEventListener {
         openings.rewind();
         for (int i=0;i<snow.caps.size();i++) {
             Snow.Cap c=snow.caps.get(i);
-            openings.addCircle(c.centerX(),c.centerY(),c.size()*.445f,Path.Direction.CW);
+            outline(openings,c,c.roundedSquare?.47f:.445f);
         }
         canvas.save();
         canvas.clipOutPath(openings);
@@ -198,8 +205,9 @@ class SnowView extends View implements SensorEventListener {
             p.setColor(0xff69eaff);
             for (int i=0;i<snow.caps.size();i++) {
                 Snow.Cap c=snow.caps.get(i);
-                float s=c.step*(Snow.N-1)/.94f;
-                canvas.drawCircle(c.left+s*.47f,c.top+s*.5f,s*.5f,p);
+                path.rewind();
+                outline(path,c,.5f);
+                canvas.drawPath(path,p);
             }
             p.setStyle(Paint.Style.FILL);
         }

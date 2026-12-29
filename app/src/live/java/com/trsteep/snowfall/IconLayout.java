@@ -29,9 +29,9 @@ final class IconLayout {
                 .putString(KEY,marks.toString()).apply();
     }
 
-    static void append(JSONArray marks,float x,float y,float size,float w,float h) {
+    static void append(JSONArray marks,float x,float y,float size,float w,float h,boolean square) {
         try {
-            marks.put(new JSONArray().put(x/w).put(y/h).put(size/w));
+            marks.put(new JSONArray().put(x/w).put(y/h).put(size/w).put(square));
         } catch (JSONException e) { throw new IllegalArgumentException(e); }
     }
 
@@ -45,7 +45,7 @@ final class IconLayout {
                 JSONArray mark=marks.getJSONArray(i);
                 view.addMark((float)mark.getDouble(0)*screen.w-screen.left,
                         (float)mark.getDouble(1)*screen.h-screen.top,
-                        (float)mark.getDouble(2)*screen.w);
+                        (float)mark.getDouble(2)*screen.w,mark.optBoolean(3,false));
             }
         } catch (JSONException e) { view.snow.caps.clear(); }
     }
@@ -55,7 +55,7 @@ final class IconLayout {
         Screen screen=new Screen(view);
         JSONArray marks=new JSONArray();
         for (Snow.Cap cap:view.snow.caps)
-            append(marks,cap.centerX()+screen.left,cap.centerY()+screen.top,cap.size(),screen.w,screen.h);
+            append(marks,cap.centerX()+screen.left,cap.centerY()+screen.top,cap.size(),screen.w,screen.h,cap.roundedSquare);
         save(view.getContext(),marks);
     }
 }

@@ -6,6 +6,7 @@ import java.util.Random;
 final class Snow {
     static final int N = 15;
     static final class Cap {
+        boolean roundedSquare;
         final float left, top, step, limit;
         final float[] h = new float[N];
         final float[] spill = new float[2];
@@ -23,6 +24,16 @@ final class Snow {
         }
         float base(int i) {
             return top + surface[i];
+        }
+        void outline(boolean square) {
+            roundedSquare=square;
+            float half=size()*.5f;
+            float radius=square?half*.5f:half;
+            for (int j=0;j<N;j++) {
+                float dx=Math.abs((j-(N-1)*.5f)*step);
+                float arc=Math.max(0,dx-(half-radius));
+                surface[j]=radius-(float)Math.sqrt(Math.max(0,radius*radius-arc*arc));
+            }
         }
         float size() { return step*(N-1)/.94f; }
         float centerX() { return left+step*(N-1)*.5f; }

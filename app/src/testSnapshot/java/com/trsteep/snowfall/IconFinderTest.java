@@ -4,6 +4,36 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class IconFinderTest {
+    @Test public void detectsFoldersByTilePitchEvenOnMatchingWallpaper() {
+        int w=480,h=600;
+        int[] pixels=new int[w*h];
+        for (int row=0;row<2;row++) for (int col=0;col<4;col++) {
+            int count=col==1?2:9;
+            for (int k=0;k<count;k++) {
+                int x=70+112*col+(k%3-1)*18;
+                int y=180+114*row+(k/3-1)*18;
+                for (int j=-7;j<=7;j++) for (int i=-7;i<=7;i++)
+                    pixels[(y+j)*w+x+i]=0xff00aaff;
+            }
+        }
+        java.util.List<IconFinder.Circle> icons=IconFinder.find(pixels,w,h);
+        assertEquals(8,icons.size());
+        for (IconFinder.Circle c:icons) {
+            assertTrue(c.square);
+            assertEquals(37,c.r,2);
+            assertEquals(0,Math.IEEEremainder(c.x-70,112),3);
+            assertEquals(0,Math.IEEEremainder(c.y-180,114),3);
+        }
+    }
+
+    @Test public void snowRestsOnFlatTopAndCurvedShoulders() {
+        Snow.Cap cap=new Snow.Cap(50,100,60);
+        cap.outline(true);
+        assertEquals(100,cap.base(4),.001);
+        assertEquals(100,cap.base(10),.001);
+        assertEquals(cap.base(0),cap.base(Snow.N-1),.001);
+        assertTrue(cap.base(0)>100);
+    }
     @Test public void preferOuterRimToHighContrastInnerLogo() {
         int[] pixels=new int[200*400];
         for (int y=0;y<400;y++) for (int x=0;x<200;x++) {
@@ -33,6 +63,7 @@ public class IconFinderTest {
         java.util.List<IconFinder.Circle> icons=IconFinder.find(pixels,240,410);
         assertEquals(1,icons.size());
         assertEquals(122,icons.get(0).x,3);
+        assertFalse(icons.get(0).square);
         assertEquals(185,icons.get(0).y,3);
         assertEquals(30,icons.get(0).r,3);
     }

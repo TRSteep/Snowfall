@@ -44,7 +44,7 @@ public class MenuActivity extends StartActivity {
         new Thread(()->{
             JSONArray marks=new JSONArray();
             for (IconFinder.Circle c:Screenshot.detect(photo,w,h))
-                IconLayout.append(marks,c.x,c.y,c.r*2,w,h);
+                IconLayout.append(marks,c.x,c.y,c.r*2,w,h,c.square);
             photo.recycle();
             runOnUiThread(()->{
                 detecting=false;

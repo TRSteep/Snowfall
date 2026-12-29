@@ -60,7 +60,7 @@ public class MainActivity extends Activity {
                 post(()->{
                     if (snow!=target) return;
                     for (IconFinder.Circle circle:circles)
-                        if (near(circle.x,circle.y)==null) addMark(circle.x,circle.y,circle.r*2);
+                        if (near(circle.x,circle.y)==null) addMark(circle.x,circle.y,circle.r*2,circle.square);
                 });
             },"IconFinder").start();
         }
