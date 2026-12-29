@@ -1,0 +1,21 @@
+plugins { id 'com.android.application' version '9.4.1' }
+
+// First commit is 0.1.0. Rebuilding the same revision preserves its version.
+def revision = providers.exec {
+    commandLine 'git', 'rev-list', '--first-parent', '--count', 'HEAD'
+    ignoreExitValue = true
+}.standardOutput.asText.get().trim()
+def buildNumber = Math.max(1, (revision ?: '0').toInteger())
+
+android {
+    namespace 'com.trsteep.snowfall'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'com.trsteep.snowfall'
+        minSdk 26
+        targetSdk 36
+        versionCode buildNumber
+        versionName "0.1.${buildNumber - 1}"
+    }
+}
+dependencies { testImplementation 'junit:junit:4.13.2' }
