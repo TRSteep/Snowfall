@@ -23,25 +23,32 @@ public class SnowTest {
         for(int i=0;i<300;i++) s.settle(1/60f);
         assertArrayEquals(resting,s.ground,0f);
     }
-    @Test public void greetingsFollowCompleteRowsFromBottom() {
+    @Test public void greetingsTrackEachRowsDepthWithoutATimer() {
         Snow s=new Snow(400,840,4);
         Greetings g=new Greetings();
         s.caps.add(new Snow.Cap(60,530,52));
-        s.caps.add(new Snow.Cap(60,702,52));
+        s.caps.add(new Snow.Cap(60,700,52));
         s.caps.add(new Snow.Cap(230,700,52));
-        java.util.Arrays.fill(s.ground,155);
-        s.ground[58]=125;
-        g.update(s,1);
-        assertEquals(0,g.first.progress,0);
-        s.ground[58]=155;
-        g.update(s,2.5f);
+        int[] depths={0,88,101,114,140,258,284,310,400};
+        for (int depth:depths) {
+            java.util.Arrays.fill(s.ground,depth);
+            for(int frame=0;frame<300;frame++) g.update(s);
+            assertEquals(Math.min(1,Math.max(0,(depth-88)/52f)),g.first.progress,.001);
+            assertEquals(Math.min(1,Math.max(0,(depth-258)/52f)),g.second.progress,.001);
+        }
+    }
+    @Test public void unevenCoverageIsAveragedWithinTheRow() {
+        Snow s=new Snow(400,840,4);
+        Greetings g=new Greetings();
+        s.caps.add(new Snow.Cap(60,700,52));
+        s.caps.add(new Snow.Cap(240,700,52));
+        java.util.Arrays.fill(s.ground,0,40,150);
+        g.update(s);
         assertEquals(.5f,g.first.progress,.001);
-        g.update(s,3);
         assertEquals(0,g.second.progress,0);
-        java.util.Arrays.fill(s.ground,320);
-        g.update(s,1);
-        assertEquals(1,g.first.progress,0);
-        assertEquals(.2f,g.second.progress,.001);
+        s.caps.clear();
+        g.update(s);
+        assertEquals(0,g.first.progress,0);
     }
     @Test public void deeperSnowCompactsMore() {
         float fresh=Snow.growth(1,0,100);

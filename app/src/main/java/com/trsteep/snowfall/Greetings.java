@@ -3,7 +3,6 @@ package com.trsteep.snowfall;
 final class Greetings {
     static final class Row {
         float center,top,bottom,progress;
-        boolean full;
 
         void locate(Snow snow,float before) {
             Snow.Cap lowest=null;
@@ -14,35 +13,35 @@ final class Greetings {
             }
             if (lowest==null) {
                 center=top=bottom=progress=0;
-                full=false;
                 return;
             }
-            if (Math.abs(center-lowest.centerY())>lowest.size()*.5f) progress=0;
             center=lowest.centerY();
             top=lowest.top;
             bottom=lowest.top+lowest.size();
-            full=true;
+            float coverage=0;
+            int samples=0;
             for (int i=0;i<snow.caps.size();i++) {
                 Snow.Cap c=snow.caps.get(i);
                 if (center-c.centerY()>lowest.size()*.55f || c.centerY()>=before) continue;
                 top=Math.min(top,c.top);
                 bottom=Math.max(bottom,c.top+c.size());
-                // Check the local snow line on both sides, not the highest drift on screen.
+                // Average the covered fraction across the icon footprints in this row.
                 int a=Math.max(0,Math.round(c.left/snow.spacing));
                 int b=Math.min(snow.ground.length-1,Math.round((c.left+(Snow.N-1)*c.step)/snow.spacing));
-                for (int j=a;j<=b;j++)
-                    if (snow.height-snow.ground[j]>c.top) full=false;
+                float base=c.top+c.size();
+                for (int j=a;j<=b;j++) {
+                    float surface=snow.height-snow.ground[j];
+                    coverage+=Math.max(0,Math.min(1,(base-surface)/c.size()));
+                    samples++;
+                }
             }
+            progress=samples==0?0:coverage/samples;
         }
     }
 
     final Row first=new Row(),second=new Row();
-    void update(Snow snow,float dt) {
+    void update(Snow snow) {
         first.locate(snow,Float.POSITIVE_INFINITY);
         second.locate(snow,first.center-(first.bottom-first.center)*1.1f);
-        if (first.full || first.progress>0)
-            first.progress=Math.min(1,first.progress+dt/5f);
-        if (first.progress>=1 && (second.full || second.progress>0))
-            second.progress=Math.min(1,second.progress+dt/5f);
     }
 }

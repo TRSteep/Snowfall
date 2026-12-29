@@ -119,19 +119,17 @@ class SnowView extends View implements SensorEventListener {
         lettering.setTextSize(font);
         lettering.setTextSize(font*Math.min(1,w*.88f/lettering.measureText(text)));
         float y=(upper+lower-lettering.ascent()-lettering.descent())*.5f;
-        float width=lettering.measureText(text);
-        float x=(w-width)*.5f+progress*(width+10)-5;
-        canvas.save();
-        canvas.clipRect(0,upper,x,lower);
+        int opacity=Math.round(255*progress);
         lettering.setColor(0xfff8fdff);
+        lettering.setAlpha(opacity);
         canvas.drawText(text,w*.5f,y+1.4f,lettering);
         lettering.setColor(0xff265581);
+        lettering.setAlpha(opacity);
         canvas.drawText(text,w*.5f,y,lettering);
-        canvas.restore();
     }
 
-    private void drawBank(Canvas canvas,float dt) {
-        greetings.update(snow,dt);
+    private void drawBank(Canvas canvas) {
+        greetings.update(snow);
         openings.rewind();
         for (int i=0;i<snow.caps.size();i++) {
             Snow.Cap c=snow.caps.get(i);
@@ -175,10 +173,10 @@ class SnowView extends View implements SensorEventListener {
         // Reserve a strip between rows if the dock sits against the navigation bar.
         if (firstGap<24 && middleGap>=48) {
             float split=first.top-middleGap*.5f;
-            greeting(canvas,"Mary Christmas!",split,first.top,first.progress);
+            greeting(canvas,"Merry Christmas!",split,first.top,first.progress);
             greeting(canvas,"Happy New Year!",second.bottom,split,second.progress);
         } else {
-            greeting(canvas,"Mary Christmas!",first.bottom,Math.max(bottom,first.bottom+24),first.progress);
+            greeting(canvas,"Merry Christmas!",first.bottom,Math.max(bottom,first.bottom+24),first.progress);
             greeting(canvas,"Happy New Year!",second.bottom,first.top,second.progress);
         }
         canvas.restore();
@@ -224,7 +222,7 @@ class SnowView extends View implements SensorEventListener {
             p.setColor(0xfff5fbff);
             canvas.drawPath(path,p);
         }
-        drawBank(canvas,dt);
+        drawBank(canvas);
         for (int i=0;i<snow.count;i++) {
             Snow.Flake f=snow.debris[i];
             p.setColor(0xeff5fbff);
