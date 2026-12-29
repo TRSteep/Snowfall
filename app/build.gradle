@@ -1,11 +1,14 @@
 plugins { id 'com.android.application' version '9.4.1' }
 
-// First commit is 0.1.0. Rebuilding the same revision preserves its version.
+// Keep Android's versionCode monotonic across minor releases.
 def revision = providers.exec {
     commandLine 'git', 'rev-list', '--first-parent', '--count', 'HEAD'
-    ignoreExitValue = true
 }.standardOutput.asText.get().trim()
-def buildNumber = Math.max(1, (revision ?: '0').toInteger())
+def buildNumber = revision.toInteger()
+def firstBuildOfSeries = 12
+if (buildNumber < firstBuildOfSeries) {
+    throw new GradleException('Snowfall 0.2 requires the full Git history.')
+}
 
 android {
     namespace 'com.trsteep.snowfall'
@@ -25,7 +28,7 @@ android {
         minSdk 26
         targetSdk 36
         versionCode buildNumber
-        versionName "0.1.${buildNumber - 1}"
+        versionName "0.2.${buildNumber - firstBuildOfSeries}"
     }
 }
 dependencies { testImplementation 'junit:junit:4.13.2' }
