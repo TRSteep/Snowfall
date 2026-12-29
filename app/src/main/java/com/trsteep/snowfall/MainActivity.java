@@ -11,55 +11,32 @@ import android.widget.Toast;
 import java.util.*;
 import java.text.SimpleDateFormat;
 
-public class MainActivity extends Activity implements SensorEventListener {
-    private SensorManager sensors;
+public class MainActivity extends Activity {
+    static Bitmap snapshot;
     private Scene scene;
-    private float gx,gy,gz;
-    private long sensorTime;
-
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE |
                 View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
         getWindow().setStatusBarColor(Color.TRANSPARENT);
         getWindow().setNavigationBarColor(Color.TRANSPARENT);
-        sensors = getSystemService(SensorManager.class);
-        setContentView(scene = new Scene());
+        boolean copy=getIntent().getBooleanExtra("copy",false);
+        if (copy && snapshot==null) { finish(); return; }
+        scene=new Scene(this,copy?snapshot:null,false);
+        setContentView(scene);
+        if (copy) Toast.makeText(this,"Проверьте найденные значки. Коснитесь центра, чтобы добавить или снять отметку.",Toast.LENGTH_LONG).show();
     }
-
     @Override protected void onResume() {
         super.onResume();
-        sensorTime = 0;
-        sensors.registerListener(this,sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER),
-                SensorManager.SENSOR_DELAY_GAME);
-        scene.last = 0;
-        scene.active = true;
-        scene.invalidate();
+        if (scene!=null) scene.start();
     }
-
     @Override protected void onPause() {
-        sensors.unregisterListener(this);
-        scene.active = false;
-        scene.shake = 0;
+        if (scene!=null) scene.stop();
         super.onPause();
     }
-
-    @Override public void onAccuracyChanged(Sensor s,int accuracy) {}
-    @Override public void onSensorChanged(SensorEvent e) {
-        float x=e.values[0], y=e.values[1], z=e.values[2];
-        if (sensorTime==0) { gx=x; gy=y; gz=z; }
-        float a=1-(float)Math.exp((sensorTime-e.timestamp)/160000000.0);
-        sensorTime=e.timestamp;
-        gx+=a*(x-gx);
-        gy+=a*(y-gy);
-        gz+=a*(z-gz);
-        float dx=x-gx,dy=y-gy,dz=z-gz;
-        float motion=(float)Math.sqrt(dx*dx+dy*dy+dz*dz);
-        scene.shake=Math.max(scene.shake,(motion-4)/13f);
-        int rotation=getWindowManager().getDefaultDisplay().getRotation();
-        float horizontal = rotation==Surface.ROTATION_90 ? gy :
-                rotation==Surface.ROTATION_270 ? -gy : rotation==Surface.ROTATION_180 ? gx : -gx;
-        scene.tilt=Math.max(-1,Math.min(1,horizontal/9.81f));
+    @Override protected void onDestroy() {
+        if (isFinishing() && scene!=null && scene.photo!=null) snapshot=null;
+        super.onDestroy();
     }
 
     static class Entry {
@@ -68,7 +45,46 @@ public class MainActivity extends Activity implements SensorEventListener {
         Intent launch;
     }
 
-    final class Scene extends View {
+    static final class Scene extends View implements SensorEventListener {
+        final SensorManager sensors;
+        final Bitmap photo;
+        final boolean overlay;
+        private float gx,gy,gz;
+        private long sensorTime;
+        void start() {
+            if (active) return;
+            sensorTime=last=0;
+            sensors.registerListener(this,sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER),
+                    SensorManager.SENSOR_DELAY_GAME);
+            active=true;
+            invalidate();
+        }
+        void stop() {
+            sensors.unregisterListener(this);
+            active=false;
+            shake=0;
+        }
+
+        @Override public void onAccuracyChanged(Sensor s,int accuracy) {}
+        @Override public void onSensorChanged(SensorEvent e) {
+            float x=e.values[0], y=e.values[1], z=e.values[2];
+            if (sensorTime==0) { gx=x; gy=y; gz=z; }
+            float a=1-(float)Math.exp((sensorTime-e.timestamp)/160000000.0);
+            sensorTime=e.timestamp;
+            gx+=a*(x-gx);
+            gy+=a*(y-gy);
+            gz+=a*(z-gz);
+            float dx=x-gx,dy=y-gy,dz=z-gz;
+            float motion=(float)Math.sqrt(dx*dx+dy*dy+dz*dz);
+            shake=Math.max(shake,(motion-4)/13f);
+            Display display=getDisplay();
+            int rotation=display==null?Surface.ROTATION_0:display.getRotation();
+            float horizontal = rotation==Surface.ROTATION_90 ? gy :
+                    rotation==Surface.ROTATION_270 ? -gy : rotation==Surface.ROTATION_180 ? gx : -gx;
+            tilt=Math.max(-1,Math.min(1,horizontal/9.81f));
+        }
+
+
         final float d=getResources().getDisplayMetrics().density;
         final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         final Path path=new Path();
@@ -77,26 +93,36 @@ public class MainActivity extends Activity implements SensorEventListener {
         final String[] folders={"Приложения","Ещё"};
         Snow snow;
         Bitmap background;
+        final Rect statusStrip=new Rect();
+        int statusHeight;
+        @Override public WindowInsets onApplyWindowInsets(WindowInsets insets) {
+            statusHeight=insets.getSystemWindowInsetTop();
+            return super.onApplyWindowInsets(insets);
+        }
         float w,h,size,tilt,shake;
-        boolean active;
+        boolean active,editing;
         long last, minute=-1;
         String clock,date;
         final Typeface light=Typeface.create("sans-serif-light",Typeface.NORMAL);
 
-        Scene() {
-            super(MainActivity.this);
+        Scene(Context context,Bitmap photo,boolean overlay) {
+            super(context);
+            this.photo=photo;
+            this.overlay=overlay;
+            sensors=context.getSystemService(SensorManager.class);
+            if (overlay || photo!=null) return;
             setClickable(true);
             setContentDescription("Snowfall");
             new Thread(() -> {
-                PackageManager pm=getPackageManager();
+                PackageManager pm=context.getPackageManager();
                 Intent query=new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
-                List<ResolveInfo> apps=pm.queryIntentActivities(query,0);
-                apps.sort(new ResolveInfo.DisplayNameComparator(pm));
+                List<ResolveInfo> apps=new ArrayList<>(pm.queryIntentActivities(query,0));
+                Collections.shuffle(apps);
                 ArrayList<Entry> entries=new ArrayList<>();
                 int px=(int)(60*d);
                 for (ResolveInfo app:apps) {
                     ActivityInfo info=app.activityInfo;
-                    if (!info.exported || getPackageName().equals(info.packageName)) continue;
+                    if (!info.exported || context.getPackageName().equals(info.packageName)) continue;
                     Entry item=new Entry();
                     item.name=app.loadLabel(pm).toString();
                     item.launch=Intent.makeMainActivity(new ComponentName(info.packageName,info.name));
@@ -121,12 +147,13 @@ public class MainActivity extends Activity implements SensorEventListener {
                 int first=singles+j*2;
                 slots.add(Math.min(3+5*j,slots.size()),all.subList(first,j+1==groups?n:first+2));
             }
+            Collections.shuffle(slots);
             if (w>0) layoutScene();
         }
 
         @Override protected void onSizeChanged(int x,int y,int oldX,int oldY) {
             w=x/d; h=y/d;
-            background=Landscape.draw(x,y,d);
+            if (!overlay && photo==null) background=Landscape.draw(x,y,d);
             layoutScene();
         }
         Shader bank;
@@ -134,6 +161,7 @@ public class MainActivity extends Activity implements SensorEventListener {
             bank=new LinearGradient(0,h*.92f,0,h,0xffeff8ff,0xff94b8df,Shader.TileMode.CLAMP);
             snow=new Snow(w,h,System.nanoTime());
             size=Math.min(56,Math.min(w*.146f,h*.081f));
+            if (photo!=null) detectIcons(snow,Math.round(w),Math.round(h));
             for (int i=0;i<slots.size();i++) {
                 float x=w*(.155f+.23f*(i%4));
                 float y=h*.42f+(i/4)*h*.132f+(i>=12?h*.03f:0);
@@ -156,14 +184,52 @@ public class MainActivity extends Activity implements SensorEventListener {
         }
 
         void open(Entry item) {
-            try { startActivity(item.launch); }
+            try { getContext().startActivity(item.launch); }
             catch (ActivityNotFoundException | SecurityException e) {
                 Toast.makeText(getContext(),"Не удалось открыть приложение",Toast.LENGTH_SHORT).show();
             }
         }
+        void detectIcons(Snow target,int width,int height) {
+            new Thread(()->{
+                Bitmap small=Bitmap.createScaledBitmap(photo,width,height,true);
+                int[] pixels=new int[width*height];
+                small.getPixels(pixels,0,width,0,0,width,height);
+                if (small!=photo) small.recycle();
+                List<IconFinder.Circle> circles=IconFinder.find(pixels,width,height);
+                post(()->{
+                    if (snow!=target) return;
+                    for (IconFinder.Circle circle:circles)
+                        if (near(circle.x,circle.y)==null) addMark(circle.x,circle.y,circle.r*2);
+                });
+            },"IconFinder").start();
+        }
+
+        Snow.Cap near(float x,float y) {
+            for (Snow.Cap cap:snow.caps) {
+                float s=cap.step*(Snow.N-1)/.94f;
+                if (Math.abs(x-cap.left-s*.47f)<s*.55f &&
+                        Math.abs(y-cap.top-s*.5f)<s*.55f) return cap;
+            }
+            return null;
+        }
+        void mark(float x,float y) {
+            Snow.Cap cap=near(x,y);
+            if (cap==null) addMark(x,y,size);
+            else snow.caps.remove(cap);
+        }
+        void addMark(float x,float y,float size) {
+            Snow.Cap cap=new Snow.Cap(x,y-size*.5f,size);
+            for (int j=0;j<Snow.N;j++) {
+                float t=(j-7)*.94f/7;
+                cap.surface[j]=size*.5f*(1-(float)Math.sqrt(1-t*t));
+            }
+            snow.caps.add(cap);
+        }
+
         @Override public boolean onTouchEvent(MotionEvent e) {
             if (e.getAction()==MotionEvent.ACTION_UP) {
                 performClick();
+                if (photo!=null || overlay) { mark(e.getX()/d,e.getY()/d); return true; }
                 for (int i=0;i<slots.size();i++) {
                     Snow.Cap c=snow.caps.get(i);
                     if (Math.abs(e.getX()/d-c.left-size*.47f)>size*.63f ||
@@ -173,7 +239,7 @@ public class MainActivity extends Activity implements SensorEventListener {
                     else {
                         String[] names=new String[group.size()];
                         for (int j=0;j<names.length;j++) names[j]=group.get(j).name;
-                        new AlertDialog.Builder(getContext()).setTitle(folders[i==3?0:1])
+                        new AlertDialog.Builder(getContext()).setTitle(folders[slots.get(i).size()==2?0:1])
                             .setItems(names,(dialog,index)->open(group.get(index))).show();
                     }
                     break;
@@ -223,7 +289,7 @@ public class MainActivity extends Activity implements SensorEventListener {
                     canvas.drawRoundRect(rect,size*.32f,size*.32f,p);
                     for (int j=0;j<Math.min(items.size(),4);j++)
                         icon(canvas,items.get(j),x+size*(.1f+.42f*(j%2)),y+size*(.1f+.42f*(j/2)),size*.38f);
-                    label=folders[i==3?0:1];
+                    label=folders[slots.get(i).size()==2?0:1];
                 }
                 if (i<12) {
                     p.setColor(Color.WHITE);
@@ -242,9 +308,30 @@ public class MainActivity extends Activity implements SensorEventListener {
             last=now;
             snow.update(dt,tilt,shake);
             shake=0;
-            canvas.drawBitmap(background,0,0,null);
+            if (photo!=null) {
+                rect.set(0,0,getWidth(),getHeight());
+                canvas.drawBitmap(photo,null,rect,null);
+                // Leave the live status bar visible, without a stale capture timer underneath.
+                int y=Math.round(statusHeight*(float)photo.getHeight()/getHeight());
+                if (y>0 && y<photo.getHeight()) {
+                    statusStrip.set(0,y,photo.getWidth(),y+1);
+                    rect.bottom=statusHeight;
+                    canvas.drawBitmap(photo,statusStrip,rect,null);
+                }
+            } else if (!overlay) canvas.drawBitmap(background,0,0,null);
             canvas.scale(d,d);
-            desktop(canvas);
+            if (!overlay && photo==null) desktop(canvas);
+            if (editing || photo!=null) {
+                p.setStyle(Paint.Style.STROKE);
+                p.setStrokeWidth(1.5f);
+                p.setColor(editing?0xff69eaff:0x55ffffff);
+                for (int i=0;i<snow.caps.size();i++) {
+                    Snow.Cap c=snow.caps.get(i);
+                    float s=c.step*(Snow.N-1)/.94f;
+                    canvas.drawCircle(c.left+s*.47f,c.top+s*.5f,s*.5f,p);
+                }
+                p.setStyle(Paint.Style.FILL);
+            }
             for (int k=0;k<snow.caps.size();k++) {
                 Snow.Cap c=snow.caps.get(k);
                 if (c.peak()<.1f) continue;
