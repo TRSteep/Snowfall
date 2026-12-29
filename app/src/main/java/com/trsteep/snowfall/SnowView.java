@@ -15,11 +15,13 @@ class SnowView extends View implements SensorEventListener {
         sensors.registerListener(this,sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER),
                 SensorManager.SENSOR_DELAY_GAME);
         active=true;
+        setKeepScreenOn(true);
         invalidate();
     }
     void stop() {
         sensors.unregisterListener(this);
         active=false;
+        setKeepScreenOn(false);
         shake=0;
     }
 

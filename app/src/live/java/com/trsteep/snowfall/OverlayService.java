@@ -40,7 +40,8 @@ public class OverlayService extends SnowService {
             }
         };
         params=new WindowManager.LayoutParams(MATCH_PARENT,MATCH_PARENT,TYPE_APPLICATION_OVERLAY,
-                FLAG_NOT_FOCUSABLE|FLAG_NOT_TOUCHABLE|FLAG_LAYOUT_IN_SCREEN,PixelFormat.TRANSLUCENT);
+                FLAG_NOT_FOCUSABLE|FLAG_NOT_TOUCHABLE|FLAG_LAYOUT_IN_SCREEN|FLAG_KEEP_SCREEN_ON,
+                PixelFormat.TRANSLUCENT);
         params.alpha=.75f;
         if (android.os.Build.VERSION.SDK_INT>=30) {
             params.setFitInsetsTypes(0);
