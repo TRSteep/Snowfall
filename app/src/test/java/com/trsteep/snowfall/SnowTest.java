@@ -4,6 +4,51 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class SnowTest {
+    @Test public void bankMovesBothWaysWithoutLosingSnow() {
+        Snow s=new Snow(400,840,4);
+        java.util.Arrays.fill(s.ground,60f);
+        for(int direction:new int[]{1,-1}) {
+            for(int frame=0;frame<180;frame++) s.settle(1/60f,.8f*direction);
+            double total=0,moment=0;
+            for(int i=0;i<s.ground.length;i++) {
+                float depth=s.ground[i];
+                assertTrue(depth>=0 && depth<=s.ceiling);
+                total+=depth;
+                moment+=depth*(i*s.spacing-200);
+            }
+            assertEquals(60*s.ground.length,total,.05);
+            assertTrue(direction*moment/total>25);
+        }
+    }
+    @Test public void nearFullBankCannotOverflowOrGoNegative() {
+        Snow s=new Snow(400,840,4);
+        java.util.Arrays.fill(s.ground,s.ceiling-2);
+        for(int i=0;i<180;i++) s.settle(1/30f,1);
+        double sum=0;
+        for(float v:s.ground) {
+            assertTrue(v>=0 && v<=s.ceiling);
+            sum+=v;
+        }
+        assertEquals((s.ceiling-2)*s.ground.length,sum,.25);
+    }
+    @Test public void onlyChangedDigitsDropTheirSnow() {
+        Snow s=new Snow(400,840,4);
+        java.util.ArrayList<Snow.Cap> old=new java.util.ArrayList<>(),next=new java.util.ArrayList<>();
+        for(int i=0;i<3;i++) {
+            Snow.Cap c=new Snow.Cap(80+50*i,100,32);
+            java.util.Arrays.fill(c.h,5f);
+            old.add(c);
+            next.add(new Snow.Cap(80+50*i,100,32));
+        }
+        s.replaceDigits("719",old);
+        s.replaceDigits("720",next);
+        assertEquals(5,next.get(0).peak(),0);
+        assertEquals(0,next.get(1).peak(),0);
+        assertEquals(0,next.get(2).peak(),0);
+        assertTrue(s.caps.isEmpty());
+        assertTrue(s.count>0);
+        for(int i=0;i<s.count;i++) assertTrue(s.debris[i].x>100 && s.debris[i].vy>=0);
+    }
     @Test public void shallowDriftRemainsStill() {
         Snow s=new Snow(400,840,4);
         for(int i=0;i<s.ground.length;i++) s.ground[i]=30+Math.abs(i-50)*2;

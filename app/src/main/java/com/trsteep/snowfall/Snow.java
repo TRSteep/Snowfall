@@ -49,6 +49,37 @@ final class Snow {
     }
 
     final ArrayList<Cap> caps = new ArrayList<>();
+    // Clock surfaces participate in collisions but not icon cutouts or greeting rows.
+    private final ArrayList<Cap> digits = new ArrayList<>();
+    private String clockDigits="";
+
+    int surfaceCount() { return caps.size()+digits.size(); }
+    Cap surfaceAt(int i) {
+        return i<caps.size()?caps.get(i):digits.get(i-caps.size());
+    }
+
+    void replaceDigits(String text,ArrayList<Cap> next) {
+        // Match from the units of minutes even when 9:59 becomes 10:00.
+        for (int i=0;i<digits.size();i++) {
+            Cap old=digits.get(i);
+            int j=i+next.size()-digits.size();
+            if (j>=0 && clockDigits.charAt(i)==text.charAt(j)) {
+                Cap c=next.get(j);
+                System.arraycopy(old.h,0,c.h,0,N);
+                System.arraycopy(old.spill,0,c.spill,0,2);
+                System.arraycopy(old.slide,0,c.slide,0,2);
+            } else {
+                for (int k=0;k<N;k++) {
+                    for (float z=.2f;z<old.h[k];z+=1.9f)
+                        emit(old.left+k*old.step,old.base(k)-z,tilt*45+scatter.nextFloat()*34-17,
+                                scatter.nextFloat()*24,.8f+scatter.nextFloat()*1.25f);
+                }
+            }
+        }
+        digits.clear();
+        digits.addAll(next);
+        clockDigits=text;
+    }
     final Flake[] flakes;
     final float width, height;
     private final Random random;
@@ -113,8 +144,8 @@ final class Snow {
             if (f.x<0) f.x += width;
             if (f.x>=width) f.x -= width;
             if (land(f)) { spawn(f); continue; }
-            for (int k=0; k<caps.size(); k++) {
-                Cap c = caps.get(k);
+            for (int k=0; k<surfaceCount(); k++) {
+                Cap c = surfaceAt(k);
                 if (f.y<c.top-2*c.limit || old>c.top+7*c.step) continue;
                 int i = Math.round((f.x-c.left)/c.step);
                 if (i<0 || i>=N) continue;
@@ -127,8 +158,8 @@ final class Snow {
                 }
             }
         }
-        for (int k=0; k<caps.size(); k++) {
-            Cap c = caps.get(k);
+        for (int k=0; k<surfaceCount(); k++) {
+            Cap c = surfaceAt(k);
             if (shaken) dislodge(c,Math.min(1,shake*1.6f));
             flow(c,dt);
         }
@@ -138,10 +169,25 @@ final class Snow {
 
     // Snow breaks loose at a steeper angle than the one at which it comes to rest.
     void settle(float dt) {
+        settle(dt,tilt);
+    }
+
+    void settle(float dt,float inclination) {
+        // Resolve the effective slope along gravity. Multiple short transfers let
+        // a moving layer travel across the bank without teleporting to the edge.
+        float t=Math.max(-1,Math.min(1,inclination));
+        float bias=spacing*t*2.5f;
+        int passes=Math.max(1,(int)Math.ceil(dt*480*Math.abs(t)));
+        float rate=Math.min(.48f,dt*(7+240*Math.abs(t))/passes);
+        float maxMove=(48+2400*Math.abs(t))*dt/passes;
+        for (int pass=0;pass<passes;pass++) settlePass(bias,rate,maxMove);
+    }
+
+    private void settlePass(float bias,float rate,float maxMove) {
         reverse=!reverse;
         for (int n=1;n<ground.length;n++) {
             int i=reverse ? ground.length-n : n;
-            float diff=ground[i-1]-ground[i];
+            float diff=ground[i-1]-ground[i]+bias;
             float slope=Math.abs(diff)/spacing;
             if (slope>.91f) slipping[i]=true;
             if (!slipping[i]) continue;
@@ -150,9 +196,12 @@ final class Snow {
                 continue;
             }
             float excess=Math.abs(diff)-.55f*spacing;
-            float move=Math.copySign(Math.min(48*dt,excess*Math.min(.48f,dt*7)),diff);
-            ground[i-1]-=move;
-            ground[i]+=move;
+            int from=diff>0?i-1:i;
+            int to=diff>0?i:i-1;
+            float move=Math.min(Math.min(maxMove,excess*rate),Math.min(ground[from],ceiling-ground[to]));
+            if (move<=0) continue;
+            ground[from]-=move;
+            ground[to]+=move;
         }
     }
 

@@ -92,6 +92,7 @@ public class MainActivity extends Activity {
         }
         @Override void layoutScene() {
             super.layoutScene();
+            minute=-1;
             for (int i=0;i<slots.size();i++) {
                 float x=w*(.155f+.23f*(i%4));
                 float y=h*.42f+(i/4)*h*.132f+(i>=12?h*.03f:0);
@@ -146,9 +147,55 @@ public class MainActivity extends Activity {
             p.setColor(Color.WHITE);
             canvas.drawBitmap(entry.icon,null,rect,p);
         }
+        // Rasterise the actual glyphs once per minute. Only the upper strokes
+        // support snow, leaving the lower portions of narrow digits readable.
+        private void clockSurfaces(float baseline) {
+            ArrayList<Snow.Cap> next=new ArrayList<>();
+            StringBuilder numbers=new StringBuilder();
+            float[] advances=new float[clock.length()];
+            p.getTextWidths(clock,advances);
+            float x=(w-p.measureText(clock))*.5f;
+            Rect bounds=new Rect();
+            Paint ink=new Paint(p);
+            ink.setTextAlign(Paint.Align.LEFT);
+            for (int i=0;i<clock.length();i++) {
+                float start=x;
+                x+=advances[i];
+                if (!Character.isDigit(clock.charAt(i))) continue;
+                p.getTextBounds(clock,i,i+1,bounds);
+                int width=bounds.width()+4;
+                int height=Math.max(4,Math.round(bounds.height()*.27f)+2);
+                Bitmap mask=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888);
+                new Canvas(mask).drawText(clock,i,i+1,2-bounds.left,2-bounds.top,ink);
+                int[] profile=new int[width];
+                int left=width,right=-1;
+                for (int col=0;col<width;col++) {
+                    int row=0;
+                    while (row<height && Color.alpha(mask.getPixel(col,row))<64) row++;
+                    profile[col]=row;
+                    if (row<height) {
+                        left=Math.min(left,col);
+                        right=col;
+                    }
+                }
+                mask.recycle();
+                if (right<=left) continue;
+                float center=start+bounds.left-2+(left+right+1)*.5f;
+                Snow.Cap cap=new Snow.Cap(center,baseline+bounds.top-2,right-left+1);
+                for (int j=0;j<Snow.N;j++) {
+                    int sample=Math.round(left+(right-left)*(.03f+.94f*j/(Snow.N-1)));
+                    cap.surface[j]=profile[sample];
+                }
+                numbers.append(clock.charAt(i));
+                next.add(cap);
+            }
+            snow.replaceDigits(numbers.toString(),next);
+        }
+
         void desktop(Canvas canvas) {
             long now=System.currentTimeMillis();
-            if (now/60000!=minute) {
+            boolean changed=now/60000!=minute;
+            if (changed) {
                 minute=now/60000;
                 clock=android.text.format.DateFormat.getTimeFormat(getContext()).format(new Date(now));
                 date=new SimpleDateFormat("EEEE, d MMMM",Locale.getDefault()).format(new Date(now));
@@ -157,6 +204,7 @@ public class MainActivity extends Activity {
             p.setTypeface(light);
             p.setColor(Color.WHITE);
             p.setTextSize(Math.min(h*.096f,w/(clock.length()*.66f)));
+            if (changed) clockSurfaces(h*.207f);
             canvas.drawText(clock,w/2,h*.207f,p);
             p.setTypeface(Typeface.DEFAULT);
             p.setTextSize(16);

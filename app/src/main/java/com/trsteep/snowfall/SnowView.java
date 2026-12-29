@@ -211,8 +211,8 @@ class SnowView extends View implements SensorEventListener {
             }
             p.setStyle(Paint.Style.FILL);
         }
-        for (int k=0;k<snow.caps.size();k++) {
-            Snow.Cap c=snow.caps.get(k);
+        for (int k=0;k<snow.surfaceCount();k++) {
+            Snow.Cap c=snow.surfaceAt(k);
             if (c.peak()<.1f) continue;
             path.rewind();
             path.moveTo(c.left,c.base(0)+1);
