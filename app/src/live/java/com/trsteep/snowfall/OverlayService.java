@@ -2,6 +2,9 @@ package com.trsteep.snowfall;
 
 import android.content.*;
 import android.graphics.PixelFormat;
+import android.graphics.Rect;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
 import android.provider.Settings;
 import android.view.*;
 import android.widget.*;
@@ -9,11 +12,12 @@ import static android.view.WindowManager.LayoutParams.*;
 
 public class OverlayService extends SnowService {
     static boolean running;
-    private SnowView scene;
+    private LiveSnowView scene;
     private WindowManager windows;
-    private WindowManager.LayoutParams params;
-    private LinearLayout controls;
-    private Button edit;
+    private WindowManager.LayoutParams bar;
+    private Button close;
+    private final Rect bounds=new Rect();
+    private float positionX,positionY;
     private final BroadcastReceiver screen=new BroadcastReceiver() {
         @Override public void onReceive(Context context,Intent event) {
             if (Intent.ACTION_SCREEN_OFF.equals(event.getAction())) scene.stop();
@@ -26,20 +30,11 @@ public class OverlayService extends SnowService {
             stopSelf();
             return START_NOT_STICKY;
         }
-        if (running) {
-            IconLayout.restore(scene);
-            if (scene.editing) toggle();
-            return START_NOT_STICKY;
-        }
+        if (running) return START_NOT_STICKY;
         foreground(22,"Снег поверх окон");
         windows=getSystemService(WindowManager.class);
-        scene=new SnowView(this) {
-            @Override void layoutScene() {
-                super.layoutScene();
-                IconLayout.restore(this);
-            }
-        };
-        params=new WindowManager.LayoutParams(MATCH_PARENT,MATCH_PARENT,TYPE_APPLICATION_OVERLAY,
+        scene=new LiveSnowView(this);
+        WindowManager.LayoutParams params=new WindowManager.LayoutParams(MATCH_PARENT,MATCH_PARENT,TYPE_APPLICATION_OVERLAY,
                 FLAG_NOT_FOCUSABLE|FLAG_NOT_TOUCHABLE|FLAG_LAYOUT_IN_SCREEN|FLAG_KEEP_SCREEN_ON,
                 PixelFormat.TRANSLUCENT);
         params.alpha=.75f;
@@ -47,47 +42,116 @@ public class OverlayService extends SnowService {
             params.setFitInsetsTypes(0);
             params.layoutInDisplayCutoutMode=LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
         }
-        controls=new LinearLayout(this);
-        edit=new Button(this);
-        edit.setText("❄ Разметка");
-        edit.setOnClickListener(v->toggle());
-        controls.addView(edit);
-        Button close=new Button(this);
-        close.setText("×");
-        close.setContentDescription("Остановить снег");
-        close.setMinWidth(0);
-        close.setMinimumWidth(0);
+        int size=Math.round(48*getResources().getDisplayMetrics().density);
+        bar=new WindowManager.LayoutParams(size,size,TYPE_APPLICATION_OVERLAY,
+                FLAG_NOT_FOCUSABLE|FLAG_LAYOUT_IN_SCREEN,PixelFormat.TRANSLUCENT);
+        bar.gravity=Gravity.TOP|Gravity.LEFT;
+        if (Build.VERSION.SDK_INT>=30) {
+            bar.setFitInsetsTypes(0);
+            bar.layoutInDisplayCutoutMode=LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+        }
+        SharedPreferences prefs=getSharedPreferences("panel",MODE_PRIVATE);
+        positionX=prefs.getFloat("x",.97f);
+        positionY=prefs.getFloat("y",.02f);
+        close=new CloseButton();
         close.setOnClickListener(v->stopSelf());
-        controls.addView(close);
-        WindowManager.LayoutParams bar=new WindowManager.LayoutParams(WRAP_CONTENT,WRAP_CONTENT,
-                TYPE_APPLICATION_OVERLAY,FLAG_NOT_FOCUSABLE,PixelFormat.TRANSLUCENT);
-        bar.gravity=Gravity.TOP|Gravity.END;
+        scene.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->updateBounds());
+        scene.setOnApplyWindowInsetsListener((v,insets)->{
+            v.post(this::updateBounds);
+            return insets;
+        });
         try {
             windows.addView(scene,params);
-            windows.addView(controls,bar);
+            windows.addView(close,bar);
         } catch (RuntimeException e) { stopSelf(); return START_NOT_STICKY; }
         IntentFilter f=new IntentFilter(Intent.ACTION_SCREEN_OFF);
         f.addAction(Intent.ACTION_SCREEN_ON);
         registerReceiver(screen,f);
         running=true;
         scene.start();
-        if (IconLayout.read(this).equals("[]"))
-            Toast.makeText(this,"Выберите скриншот в Live для поиска значков",Toast.LENGTH_LONG).show();
         return START_NOT_STICKY;
     }
 
-    private void toggle() {
-        scene.editing=!scene.editing;
-        if (scene.editing) {
-            params.flags &= ~FLAG_NOT_TOUCHABLE;
-            edit.setText("Готово");
-            Toast.makeText(this,"Отметьте центры значков. Повторное касание снимает отметку.",Toast.LENGTH_LONG).show();
-        } else {
-            IconLayout.saveEdits(scene);
-            params.flags |= FLAG_NOT_TOUCHABLE;
-            edit.setText("❄ Разметка");
+    private void updateBounds() {
+        if (!running || scene.getWidth()==0) return;
+        int left=0,top=0,right=scene.getWidth()-bar.width,bottom=scene.getHeight()-bar.height;
+        WindowInsets insets=scene.getRootWindowInsets();
+        if (insets!=null) {
+            if (Build.VERSION.SDK_INT>=30) {
+                android.graphics.Insets safe=insets.getInsetsIgnoringVisibility(
+                        WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
+                left=safe.left;
+                top=safe.top;
+                right-=safe.right;
+                bottom-=safe.bottom;
+            } else {
+                left=insets.getStableInsetLeft();
+                top=insets.getStableInsetTop();
+                right-=insets.getStableInsetRight();
+                bottom-=insets.getStableInsetBottom();
+            }
         }
-        windows.updateViewLayout(scene,params);
+        bounds.set(left,top,Math.max(left,right),Math.max(top,bottom));
+        move(left+Math.round(positionX*bounds.width()),top+Math.round(positionY*bounds.height()));
+    }
+
+    private void move(int x,int y) {
+        bar.x=Math.max(bounds.left,Math.min(bounds.right,x));
+        bar.y=Math.max(bounds.top,Math.min(bounds.bottom,y));
+        windows.updateViewLayout(close,bar);
+    }
+
+    private final class CloseButton extends Button {
+        private final int slop;
+        private float startX,startY;
+        private int originX,originY;
+        private boolean dragging;
+
+        CloseButton() {
+            super(OverlayService.this);
+            slop=ViewConfiguration.get(getContext()).getScaledTouchSlop();
+            GradientDrawable bg=new GradientDrawable();
+            bg.setShape(GradientDrawable.OVAL);
+            bg.setColor(0xd4193658);
+            bg.setStroke(Math.max(1,bar.width/48),0x99c4deef);
+            setBackground(bg);
+            setPadding(0,0,0,0);
+            setGravity(Gravity.CENTER);
+            setText("×");
+            setTextSize(26);
+            setTextColor(0xffffffff);
+            setContentDescription("Остановить снег");
+        }
+
+        @Override public boolean onTouchEvent(MotionEvent event) {
+            int action=event.getActionMasked();
+            if (action==MotionEvent.ACTION_DOWN) {
+                startX=event.getRawX();
+                startY=event.getRawY();
+                originX=bar.x;
+                originY=bar.y;
+                dragging=false;
+                setPressed(true);
+            } else if (action==MotionEvent.ACTION_CANCEL) {
+                setPressed(false);
+                move(originX,originY);
+            } else if (action==MotionEvent.ACTION_MOVE || action==MotionEvent.ACTION_UP) {
+                float dx=event.getRawX()-startX,dy=event.getRawY()-startY;
+                if (Math.hypot(dx,dy)>slop) dragging=true;
+                if (dragging) move(originX+Math.round(dx),originY+Math.round(dy));
+                if (action==MotionEvent.ACTION_UP) {
+                    setPressed(false);
+                    if (!dragging) return performClick();
+                    positionX=(float)(bar.x-bounds.left)/Math.max(1,bounds.width());
+                    positionY=(float)(bar.y-bounds.top)/Math.max(1,bounds.height());
+                    getSharedPreferences("panel",MODE_PRIVATE).edit()
+                            .putFloat("x",positionX).putFloat("y",positionY).apply();
+                }
+            }
+            return true;
+        }
+
+        @Override public boolean performClick() { return super.performClick(); }
     }
 
     @Override public void onDestroy() {
@@ -97,7 +161,7 @@ public class OverlayService extends SnowService {
             scene.stop();
             if (scene.isAttachedToWindow()) windows.removeViewImmediate(scene);
         }
-        if (controls!=null && controls.isAttachedToWindow()) windows.removeViewImmediate(controls);
+        if (close!=null && close.isAttachedToWindow()) windows.removeViewImmediate(close);
         super.onDestroy();
     }
 }
